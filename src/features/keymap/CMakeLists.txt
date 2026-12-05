@@ -19,10 +19,16 @@ waku_feature(NAME keymap
     window_match.h
   WIN32_SOURCES
     win32/keymap_system_win.cpp
+  QML_SOURCES
+    qml/keymap_service.h
+    qml/keymap_service.cpp
+  QML_FILES
+    qml/KeybindsOverlay.qml
   TESTS
     tests/test_keymap_action.cpp
     tests/test_keymap_daemon.cpp
     tests/test_keymap_parser.cpp
+    tests/test_keymap_service.cpp
     tests/test_keymap_window_match.cpp
   SYSTEM_LIBS user32)
 # Fakes (testing/keymap_fakes.h) and the sample file (testing/whkdrc_sample.h) are header-only and
