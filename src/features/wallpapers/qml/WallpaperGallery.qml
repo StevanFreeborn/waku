@@ -59,10 +59,15 @@ Window {
             apply(files[strip.currentIndex].path, allDesktops);
     }
 
+    readonly property bool isGalleryOwner: S.Wallpapers.galleryOwner === root
+
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
-    visible: S.Wallpapers.galleryOpen
+    visible: S.Wallpapers.galleryOpen && isGalleryOwner
     screen: screenNamed(S.Wallpapers.galleryScreen)
+
+    Component.onCompleted: S.Wallpapers.registerGallery(root)
+    Component.onDestruction: S.Wallpapers.unregisterGallery(root)
 
     onVisibleChanged: {
         if (!visible)
@@ -84,6 +89,8 @@ Window {
 
     // A window that was active and no longer is: the user went elsewhere.
     onActiveChanged: {
+        if (!isGalleryOwner)
+            return;
         if (active)
             wasActive = true;
         else if (visible && wasActive)

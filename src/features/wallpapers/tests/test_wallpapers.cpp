@@ -294,3 +294,84 @@ ShellRoot {
   EXPECT_EQ(f.allDesktopSets.size(), 2);
   EXPECT_FALSE(gallery->window()->isVisible());
 }
+
+TEST(WallpapersService, GalleryOwnerFollowsRegistrationAndTransfersOnDestroy) {
+  Fixture f;
+  QSignalSpy spy(f.service.get(), &Wallpapers::galleryOwnerChanged);
+  EXPECT_EQ(f.service->galleryOwner(), nullptr);
+
+  auto g1 = std::make_unique<QObject>();
+  auto g2 = std::make_unique<QObject>();
+  f.service->registerGallery(nullptr);
+  EXPECT_EQ(f.service->galleryOwner(), nullptr);
+  EXPECT_EQ(spy.count(), 0);
+
+  f.service->registerGallery(g1.get());
+  EXPECT_EQ(f.service->galleryOwner(), g1.get());
+  EXPECT_EQ(spy.count(), 1);
+
+  // Duplicate and secondary registrations keep the first live gallery as owner.
+  f.service->registerGallery(g1.get());
+  f.service->registerGallery(g2.get());
+  EXPECT_EQ(f.service->galleryOwner(), g1.get());
+  EXPECT_EQ(spy.count(), 1);
+
+  // Destroying the owner (e.g. monitor disconnect) hands ownership to the next live gallery.
+  g1.reset();
+  EXPECT_EQ(f.service->galleryOwner(), g2.get());
+  EXPECT_EQ(spy.count(), 2);
+
+  f.service->unregisterGallery(g2.get());
+  EXPECT_EQ(f.service->galleryOwner(), nullptr);
+  EXPECT_EQ(spy.count(), 3);
+}
+
+TEST(WallpapersWidget, MultipleWallpapersInstancesOpenOnlyOneGalleryWindow) {
+  Fixture f;
+  Fixture* fixture = &f;
+  waku::kernel::FakeHotkeyBackend* hotkeys = f.hotkeys.backend;
+  Wallpapers::setFactoryForTests([fixture]() { return std::move(fixture->service); });
+  Harness h;
+  h.start(QStringLiteral(R"(
+import QtQuick
+import waku
+import waku.widgets
+ShellRoot {
+    Panel {
+        content: PanelLayout {
+            start: [
+                Wallpapers { objectName: "wp1"; imagePath: "%1"; cornerRadius: 0 },
+                Wallpapers { objectName: "wp2"; imagePath: "%1"; cornerRadius: 0 }
+            ]
+        }
+    }
+}
+)")
+              .arg(QDir::fromNativeSeparators(f.folder.path())));
+  const bool loaded = h.host->reload();
+  Wallpapers::setFactoryForTests({});
+  ASSERT_TRUE(loaded) << h.host->error().toStdString();
+  ASSERT_TRUE(h.window());
+
+  ASSERT_TRUE(hotkeys->press(combo("alt+e")));
+
+  auto visibleGalleries = [] {
+    QList<QQuickWindow*> result;
+    for (QWindow* window : QGuiApplication::allWindows()) {
+      auto* quick = qobject_cast<QQuickWindow*>(window);
+      if (quick && quick->isVisible() && quick->contentItem() &&
+          findItem(quick, QStringLiteral("gallery"))) {
+        result.append(quick);
+      }
+    }
+    return result;
+  };
+
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !visibleGalleries().isEmpty(); }, 3000));
+  QCoreApplication::processEvents();
+  const QList<QQuickWindow*> galleries = visibleGalleries();
+  ASSERT_EQ(galleries.size(), 1);
+
+  QTest::keyClick(galleries.first(), Qt::Key_Escape);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return visibleGalleries().isEmpty(); }, 3000));
+}

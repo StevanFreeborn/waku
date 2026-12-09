@@ -515,6 +515,31 @@ void Wallpapers::closeGallery() {
   emit galleryOpenChanged();
 }
 
+void Wallpapers::registerGallery(QObject* gallery) {
+  if (!gallery) return;
+  for (const QPointer<QObject>& existing : galleries_) {
+    if (existing.data() == gallery) return;
+  }
+  galleries_.append(gallery);
+  connect(gallery, &QObject::destroyed, this, [this] { updateGalleryOwner(); });
+  updateGalleryOwner();
+}
+
+void Wallpapers::unregisterGallery(QObject* gallery) {
+  if (!gallery) return;
+  galleries_.removeIf(
+      [gallery](const QPointer<QObject>& ptr) { return ptr.isNull() || ptr.data() == gallery; });
+  updateGalleryOwner();
+}
+
+void Wallpapers::updateGalleryOwner() {
+  galleries_.removeIf([](const QPointer<QObject>& ptr) { return ptr.isNull(); });
+  QObject* next = galleries_.isEmpty() ? nullptr : galleries_.first().data();
+  if (next == galleryOwner_) return;
+  galleryOwner_ = next;
+  emit galleryOwnerChanged();
+}
+
 void Wallpapers::focusWindow(QWindow* window) {
   if (!window || !waku::kernel::liveDesktop(QStringLiteral("wallpapers"))) return;
   window->requestActivate();

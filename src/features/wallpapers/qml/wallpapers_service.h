@@ -3,7 +3,9 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <QImage>
+#include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -71,6 +73,7 @@ class Wallpapers : public QObject, public WallpaperControl {
   Q_PROPERTY(QString current READ current NOTIFY currentChanged FINAL)
   Q_PROPERTY(bool galleryOpen READ galleryOpen NOTIFY galleryOpenChanged FINAL)
   Q_PROPERTY(QString galleryScreen READ galleryScreen NOTIFY galleryOpenChanged FINAL)
+  Q_PROPERTY(QObject* galleryOwner READ galleryOwner NOTIFY galleryOwnerChanged FINAL)
   Q_PROPERTY(bool setLockScreen READ setLockScreen WRITE setSetLockScreen NOTIFY
                  setLockScreenChanged FINAL)
 
@@ -107,6 +110,7 @@ class Wallpapers : public QObject, public WallpaperControl {
   QString current() const { return current_; }
   bool galleryOpen() const { return galleryOpen_; }
   QString galleryScreen() const { return galleryScreen_; }
+  QObject* galleryOwner() const { return galleryOwner_; }
   bool setLockScreen() const { return setLockScreen_; }
   void setSetLockScreen(bool enabled);
 
@@ -123,6 +127,9 @@ class Wallpapers : public QObject, public WallpaperControl {
   Q_INVOKABLE void random();
   Q_INVOKABLE void toggleGallery();
   Q_INVOKABLE void closeGallery();
+  // Registers a WallpaperGallery window so only one instance opens on multi-monitor shells.
+  Q_INVOKABLE void registerGallery(QObject* gallery);
+  Q_INVOKABLE void unregisterGallery(QObject* gallery);
   // Gives the gallery window the keyboard focus even when the user opened it from a hotkey or from
   // `wakuc` (kernel::forceForegroundFocus). Does nothing off the live desktop.
   Q_INVOKABLE void focusWindow(QWindow* window);
@@ -142,6 +149,7 @@ class Wallpapers : public QObject, public WallpaperControl {
   void filesChanged();
   void currentChanged();
   void galleryOpenChanged();
+  void galleryOwnerChanged();
   void setLockScreenChanged();
 
  private:
@@ -164,6 +172,7 @@ class Wallpapers : public QObject, public WallpaperControl {
   bool changeConfirmed();
   QString controlStep(int step, bool dryRun);
   QString controlStart(const QString& path, bool dryRun);
+  void updateGalleryOwner();
 
   Deps deps_;
   bool available_ = false;
@@ -178,6 +187,8 @@ class Wallpapers : public QObject, public WallpaperControl {
   QString current_;
   bool galleryOpen_ = false;
   QString galleryScreen_;
+  QList<QPointer<QObject>> galleries_;
+  QObject* galleryOwner_ = nullptr;
   bool setLockScreen_ = true;
   QTimer verifyTimer_;
   QString verifyPath_;
